@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sorting Visualizer — Single File</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#60a5fa; --good:#34d399; --bad:#fb7185; --bar-gap:4px;
+    }
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial; background:linear-gradient(180deg,#071022 0%, #07172a 100%);color:#e6eef6}
+    .app{max-width:1100px;margin:28px auto;padding:20px;}
+    .header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    .logo{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#7c3aed);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#041226;box-shadow:0 6px 20px rgba(2,6,23,.6)}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+
+    .controls{display:flex;gap:12px;flex-wrap:wrap;background:rgba(255,255,255,0.02);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+    .control-group{display:flex;align-items:center;gap:8px}
+    label{font-size:13px;color:var(--muted)}
+    select,input[type=range],button{background:transparent;color:inherit;border:1px solid rgba(255,255,255,0.06);padding:8px 10px;border-radius:8px}
+    input[type=range]{width:160px}
+    button.primary{background:linear-gradient(90deg,var(--accent),#7c3aed);border:none;color:#041226;font-weight:600}
+    button.warn{background:linear-gradient(90deg,#fb7185,#f97316);border:none}
+    .small{padding:6px 8px;font-size:13px}
+
+    .main{display:flex;gap:18px;margin-top:18px}
+    .visualizer{flex:1;min-height:360px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:18px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);display:flex;flex-direction:column}
+    .bars{flex:1;display:flex;align-items:end;gap:var(--bar-gap);height:360px}
+    .bar{flex:1 1 auto;border-radius:4px;background:linear-gradient(180deg,#60a5fa,#3b82f6);display:flex;align-items:flex-end;justify-content:center;color:rgba(3,7,18,0.9);font-size:11px;font-weight:700}
+    .bar.index{font-size:10px;padding:4px}
+    .bar.small{font-size:10px}
+    .bar.compare{background:linear-gradient(180deg,#f59e0b,#f97316)}
+    .bar.swap{background:linear-gradient(180deg,#fb7185,#ef4444)}
+    .bar.sorted{background:linear-gradient(180deg,#34d399,#10b981)}
+
+    .sidebar{width:320px}
+    .card{background:var(--card);padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.02);}
+    .alg-list{display:flex;flex-direction:column;gap:8px}
+    .alg-item{padding:10px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.02);cursor:pointer}
+    .alg-item.active{box-shadow:0 6px 18px rgba(2,6,23,.5);border:1px solid rgba(96,165,250,.14);background:linear-gradient(180deg, rgba(96,165,250,0.06), rgba(124,58,237,0.03))}
+    .muted{color:var(--muted);font-size:13px}
+
+    footer{margin-top:16px;color:var(--muted);font-size:13px;text-align:center}
+
+    @media (max-width:960px){.main{flex-direction:column}.sidebar{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="logo">SV</div>
+      <div>
+        <h1>Sorting Visualizer</h1>
+        <p class="lead">Interactive demo of common sorting algorithms — generate arrays, pick algorithms and control speed.</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="control-group">
+        <label for="size">Size</label>
+        <input id="size" type="range" min="5" max="120" value="40">
+        <span id="sizeVal" class="muted">40</span>
+      </div>
+
+      <div class="control-group">
+        <label for="rangeMax">Max value</label>
+        <input id="rangeMax" type="range" min="20" max="500" value="200">
+        <span id="rangeMaxVal" class="muted">200</span>
+      </div>
+
+      <div class="control-group">
+        <label for="speed">Speed</label>
+        <input id="speed" type="range" min="1" max="1000" value="200">
+        <span id="speedVal" class="muted">200ms</span>
+      </div>
+
+      <div class="control-group">
+        <label for="algorithm">Algorithm</label>
+        <select id="algorithm">
+          <option>Bubble Sort</option>
+          <option>Selection Sort</option>
+          <option>Insertion Sort</option>
+          <option>Merge Sort</option>
+          <option>Quick Sort</option>
+          <option>Heap Sort</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <button id="newArr" class="small">New Array</button>
+        <button id="shuffle" class="small">Shuffle</button>
+        <button id="start" class="primary small">Start</button>
+        <button id="pause" class="small">Pause</button>
+        <button id="reset" class="small">Reset</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="visualizer card">
+        <div class="bars" id="bars" aria-live="polite"></div>
+        <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+          <div class="muted">Status: <span id="status">Idle</span></div>
+          <div class="muted">Comparisons: <span id="compCount">0</span> | Swaps: <span id="swapCount">0</span></div>
+        </div>
+      </div>
+
+      <div class="sidebar">
+        <div class="card" style="margin-bottom:12px">
+          <h3 style="margin:0 0 8px 0">Algorithms</h3>
+          <div class="alg-list" id="algList"></div>
+          <p class="muted" style="margin-top:10px">Click an algorithm above or pick from the dropdown. You may change size/speed while idle.</p>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 8px 0">Info</h3>
+          <div id="info" class="muted">Select an algorithm to see its description.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+    let array = [];
+    let states = []; 
+    let running = false;
+    let paused = false;
+    let speed = 200; // ms
+    let compCount = 0, swapCount = 0;
+    let currentAlgorithm = 'Bubble Sort';
+    let controller = { stop:false };
+
+    const algorithms = {
+      'Bubble Sort': {
+        fn: bubbleSortGenerator,
+        desc: 'Repeatedly steps through the list, compares adjacent elements and swaps them if they are in the wrong order. Stable. O(n²) time.'
+      },
+      'Selection Sort':{
+        fn: selectionSortGenerator,
+        desc: 'Selects the minimum element from the unsorted portion and swaps it into place. Not stable. O(n²) time.'
+      },
+      'Insertion Sort':{
+        fn: insertionSortGenerator,
+        desc: 'Builds the final sorted array one item at a time by inserting into the correct position. Stable. O(n²) time, efficient for small/mostly sorted data.'
+      },
+      'Merge Sort':{
+        fn: mergeSortGenerator,
+        desc: 'Divide-and-conquer; splits array and merges sorted halves. Stable. O(n log n) time and O(n) auxiliary space.'
+      },
+      'Quick Sort':{
+        fn: quickSortGenerator,
+        desc: 'Divide-and-conquer; picks a pivot and partitions. Average O(n log n) but worst-case O(n²). In-place (usually) and quick in practice.'
+      },
+      'Heap Sort':{
+        fn: heapSortGenerator,
+        desc: 'Transforms the array into a heap and repeatedly extracts the max. O(n log n) time, not stable.'
+      }
+    };
+
+    // DOM elements
+    const barsRoot = $('#bars');
+    const sizeEl = $('#size');
+    const sizeVal = $('#sizeVal');
+    const rangeMaxEl = $('#rangeMax');
+    const rangeMaxVal = $('#rangeMaxVal');
+    const speedEl = $('#speed');
+    const speedVal = $('#speedVal');
+    const algorithmSelect = $('#algorithm');
+    const newArrBtn = $('#newArr');
+    const shuffleBtn = $('#shuffle');
+    const startBtn = $('#start');
+    const pauseBtn = $('#pause');
+    const resetBtn = $('#reset');
+    const statusEl = $('#status');
+    const compEl = $('#compCount');
+    const swapEl = $('#swapCount');
+    const algListRoot = $('#algList');
+    const infoEl = $('#info');
+
+    function init(){
+      Object.keys(algorithms).forEach(name => {
+        const div = document.createElement('div');
+        div.className = 'alg-item' + (name===currentAlgorithm? ' active':'');
+        div.innerText = name;
+        div.onclick = ()=>{ if(!running) { selectAlgorithm(name); } };
+        algListRoot.appendChild(div);
+      });
+      selectAlgorithm(currentAlgorithm, false);
+
+      sizeEl.addEventListener('input', ()=>{ sizeVal.innerText = sizeEl.value; if(!running) generateArray(); });
+      rangeMaxEl.addEventListener('input', ()=>{ rangeMaxVal.innerText = rangeMaxEl.value; if(!running) generateArray(); });
+      speedEl.addEventListener('input', ()=>{ speed = parseInt(speedEl.value); speedVal.innerText = speed + 'ms'; });
+      algorithmSelect.addEventListener('change', ()=>{ selectAlgorithm(algorithmSelect.value); });
+
+      newArrBtn.addEventListener('click', ()=>{ if(!running) generateArray(); });
+      shuffleBtn.addEventListener('click', ()=>{ if(!running) shuffleArray(); });
+      startBtn.addEventListener('click', ()=>{ start(); });
+      pauseBtn.addEventListener('click', ()=>{ togglePause(); });
+      resetBtn.addEventListener('click', ()=>{ reset(); });
+
+      sizeVal.innerText = sizeEl.value;
+      rangeMaxVal.innerText = rangeMaxEl.value;
+      speedVal.innerText = speedEl.value + 'ms';
+
+      generateArray();
+    }
+
+    function selectAlgorithm(name, updateDropdown=true){
+      currentAlgorithm = name;
+      $$('.alg-item').forEach(el=>el.classList.toggle('active', el.innerText===name));
+      infoEl.innerText = algorithms[name].desc;
+      if(updateDropdown) algorithmSelect.value = name;
+    }
+
+    function generateArray(){
+      const n = Number(sizeEl.value);
+      const maxv = Number(rangeMaxEl.value);
+      array = Array.from({length:n}, ()=> Math.floor(Math.random()*maxv)+5);
+      states = Array(n).fill('');
+      compCount = 0; swapCount = 0; updateCounts();
+      render();
+      statusEl.innerText = 'Idle';
+    }
+
+    function shuffleArray(){
+      for(let i=array.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [array[i],array[j]]=[array[j],array[i]]; }
+      states = Array(array.length).fill(''); compCount=swapCount=0; updateCounts(); render();
+    }
+
+    function reset(){ controller.stop=true; running=false; paused=false; controller={stop:false}; compCount=0; swapCount=0; updateCounts(); states = Array(array.length).fill(''); render(); statusEl.innerText='Reset'; }
+
+    function togglePause(){ if(!running) return; paused = !paused; pauseBtn.innerText = paused? 'Resume' : 'Pause'; statusEl.innerText = paused? 'Paused' : 'Running'; }
+
+    function updateCounts(){ compEl.innerText = compCount; swapEl.innerText = swapCount; }
+
+    function render(highlightIndices=[]){
+      barsRoot.innerHTML = '';
+      const maxVal = Math.max(...array,1);
+      const n = array.length;
+      const barWidth = Math.max(4, Math.floor((barsRoot.clientWidth - (n-1)*4) / n));
+      for(let i=0;i<n;i++){
+        const b = document.createElement('div');
+        b.className = 'bar';
+        if(states[i]) b.classList.add(states[i]);
+        b.style.height = Math.max(6, Math.round((array[i]/maxVal)*(barsRoot.clientHeight-10))) + 'px';
+        b.style.flexBasis = (100/n) + '%';
+        b.title = array[i];
+        const v = document.createElement('div');
+        v.className = 'index';
+        v.innerText = array.length <= 60 ? array[i] : '';
+        b.appendChild(v);
+        barsRoot.appendChild(b);
+      }
+    }
+
+    function delay(ms){
+      return new Promise(resolve => {
+        const start = performance.now();
+        function tick(){
+          if(controller.stop){ resolve(); return; }
+          if(paused){ requestAnimationFrame(tick); return; }
+          const now = performance.now();
+          if(now - start >= ms) resolve(); else requestAnimationFrame(tick);
+        }
+        tick();
+      });
+    }
+
+
+
+    function* bubbleSortGenerator(arr){
+      const a = arr;
+      const n = a.length;
+      for(let i=0;i<n;i++){
+        let swapped=false;
+        for(let j=0;j<n-1-i;j++){
+          yield {type:'compare', i:j, j:j+1};
+          if(a[j] > a[j+1]){
+            yield {type:'swap', i:j, j:j+1};
+            [a[j],a[j+1]] = [a[j+1],a[j]];
+            swapped=true;
+          }
+        }
+        yield {type:'markSorted', i:n-1-i};
+        if(!swapped) break;
+      }
+      for(let k=0;k<n;k++) yield {type:'markSorted', i:k};
+    }
+
+    function* selectionSortGenerator(arr){
+      const a = arr; const n=a.length;
+      for(let i=0;i<n;i++){
+        let min=i;
+        for(let j=i+1;j<n;j++){
+          yield {type:'compare', i:min, j:j};
+          if(a[j] < a[min]) min=j;
+        }
+        if(min!==i){ yield {type:'swap', i:i, j:min}; [a[i],a[min]]=[a[min],a[i]]; }
+        yield {type:'markSorted', i:i};
+      }
+      for(let k=0;k<n;k++) yield {type:'markSorted', i:k};
+    }
+
+    function* insertionSortGenerator(arr){
+      const a = arr; const n=a.length;
+      for(let i=1;i<n;i++){
+        let j=i;
+        while(j>0){
+          yield {type:'compare', i:j-1, j:j};
+          if(a[j] < a[j-1]){ yield {type:'swap', i:j-1, j:j}; [a[j],a[j-1]]=[a[j-1],a[j]]; j--; }
+          else break;
+        }
+      }
+      for(let k=0;k<n;k++) yield {type:'markSorted', i:k};
+    }
+
+    function* mergeSortGenerator(arr){
+      const a = arr; const n=a.length;
+      function* merge(l, m, r){
+        const left = a.slice(l, m+1);
+        const right = a.slice(m+1, r+1);
+        let i=0,j=0,k=l;
+        while(i<left.length && j<right.length){
+          yield {type:'compare', i:l+i, j:m+1+j};
+          if(left[i] <= right[j]){ yield {type:'set', i:k, val:left[i]}; a[k++] = left[i++]; }
+          else { yield {type:'set', i:k, val:right[j]}; a[k++] = right[j++]; }
+        }
+        while(i<left.length){ yield {type:'set', i:k, val:left[i]}; a[k++]=left[i++]; }
+        while(j<right.length){ yield {type:'set', i:k, val:right[j]}; a[k++]=right[j++]; }
+      }
+      function* ms(l, r){
+        if(l>=r) return;
+        const m = Math.floor((l+r)/2);
+        yield* ms(l,m);
+        yield* ms(m+1,r);
+        yield* merge(l,m,r);
+      }
+      yield* ms(0,n-1);
+      for(let k=0;k<n;k++) yield {type:'markSorted', i:k};
+    }
+
+    function* quickSortGenerator(arr){
+      const a = arr; const n=a.length;
+      function* partition(low, high){
+        const pivot = a[high];
+        let i = low;
+        for(let j=low;j<high;j++){
+          yield {type:'compare', i:j, j:high};
+          if(a[j] < pivot){ yield {type:'swap', i:i, j:j}; [a[i],a[j]]=[a[j],a[i]]; i++; }
+        }
+        yield {type:'swap', i:i, j:high}; [a[i],a[high]]=[a[high],a[i]];
+        return i;
+      }
+      function* qs(low, high){
+        if(low<high){
+          const p = yield* partition(low,high);
+          yield* qs(low,p-1);
+          yield* qs(p+1,high);
+        }
+      }
+      yield* qs(0,n-1);
+      for(let k=0;k<n;k++) yield {type:'markSorted', i:k};
+    }
+
+    function* heapSortGenerator(arr){
+      const a = arr; const n=a.length;
+      function* heapify(n, i){
+        let largest = i; const l=2*i+1, r=2*i+2;
+        if(l<n){ yield {type:'compare', i:l, j:largest}; if(a[l] > a[largest]) largest=l; }
+        if(r<n){ yield {type:'compare', i:r, j:largest}; if(a[r] > a[largest]) largest=r; }
+        if(largest!==i){ yield {type:'swap', i:i, j:largest}; [a[i],a[largest]]=[a[largest],a[i]]; yield* heapify(n, largest); }
+      }
+      for(let i=Math.floor(n/2)-1;i>=0;i--){ yield* heapify(n,i); }
+      for(let i=n-1;i>0;i--){ yield {type:'swap', i:0, j:i}; [a[0],a[i]]=[a[i],a[0]]; yield {type:'markSorted', i:i}; yield* heapify(i,0); }
+      yield {type:'markSorted', i:0};
+      for(let k=0;k<n;k++) yield {type:'markSorted', i:k};
+    }
+
+    async function runGenerator(gen){
+      running = true; paused = false; controller.stop = false; startBtn.disabled=true; newArrBtn.disabled=true; shuffleBtn.disabled=true; algorithmSelect.disabled=true; sizeEl.disabled=true; rangeMaxEl.disabled=true;
+      pauseBtn.disabled=false; resetBtn.disabled=false; statusEl.innerText = 'Running';
+
+      for(let i=0;i<array.length;i++) states[i]='';
+      render();
+
+      while(true){
+        if(controller.stop) break;
+        const next = gen.next();
+        if(next.done) break;
+        const action = next.value;
+        if(!action) continue;
+
+        if(action.type==='compare'){
+          compCount++; updateCounts();
+          states[action.i] = 'compare'; states[action.j] = 'compare'; render();
+          await delay(speed);
+          states[action.i] = ''; states[action.j] = '';
+        }
+        else if(action.type==='swap'){
+          swapCount++; updateCounts();
+          states[action.i]='swap'; states[action.j]='swap'; render();
+          await delay(speed);
+          [array[action.i], array[action.j]] = [array[action.j], array[action.i]];
+          states[action.i]=''; states[action.j]=''; render();
+          await delay(Math.max(20, speed/2));
+        }
+        else if(action.type==='set'){
+          states[action.i]='swap'; render();
+          await delay(Math.max(20, speed/2));
+          array[action.i] = action.val;
+          states[action.i]=''; render();
+          await delay(Math.max(5, speed/4));
+        }
+        else if(action.type==='markSorted'){
+          states[action.i]='sorted'; render();
+          await delay(Math.max(10, speed/6));
+        }
+      }
+
+      for(let i=0;i<array.length;i++) states[i]='sorted'; render();
+      running=false; startBtn.disabled=false; newArrBtn.disabled=false; shuffleBtn.disabled=false; algorithmSelect.disabled=false; sizeEl.disabled=false; rangeMaxEl.disabled=false;
+      statusEl.innerText = controller.stop ? 'Stopped' : 'Finished';
+      pauseBtn.innerText='Pause'; paused=false;
+    }
+
+    function start(){
+      if(running){ statusEl.innerText='Already running'; return; }
+      compCount=0; swapCount=0; updateCounts();
+      const gen = algorithms[currentAlgorithm].fn(array);
+      runGenerator(gen);
+    }
+
+    init();
+
+    window.addEventListener('resize', ()=> render());
+  </script>
+</body>
+</html>
